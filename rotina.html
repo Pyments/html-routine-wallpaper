@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rotina Semanal</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg,#0e0e14);transition:background 2s;color:#ececec;font-family:Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+#app{height:100vh;width:100vw;display:flex;flex-direction:column;padding:3.2vmin 3vmin 2.4vmin}
+.head{display:grid;grid-template-columns:var(--tw) repeat(7,1fr);gap:var(--g);margin-bottom:1vmin}
+.head div{text-align:center;font-size:var(--fs);font-weight:500;color:rgba(255,255,255,.7);letter-spacing:.04em;padding:.6vmin 0;border-radius:1vmin}
+.head div.today{color:#0e0e10;background:var(--acc,#ececec)}
+.body{flex:1;display:grid;grid-template-columns:var(--tw) repeat(7,1fr);gap:var(--g);position:relative;min-height:0}
+.col{position:relative}
+.axis{position:relative}
+.axis span{position:absolute;right:.8vmin;transform:translateY(-50%);font-size:calc(var(--fs)*.85);color:rgba(255,255,255,.55);font-variant-numeric:tabular-nums}
+#sky{position:fixed;inset:0;z-index:0;transition:background 3s}
+#water{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none}
+#app{position:relative;z-index:1}
+.blk{position:absolute;left:0;right:0;border-radius:.9vmin;background:rgba(8,8,12,.5);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;gap:.7vmin;overflow:hidden;padding:0 .6vmin}
+.col.today .blk{background:rgba(8,8,12,.62);border-color:rgba(255,255,255,.14)}
+.col.today .blk.now.now{background:#ffffff;border:2px solid var(--acc);color:#000;box-shadow:0 0 0 3px var(--acc);z-index:1}
+.blk.sab{background:rgba(110,85,25,.42);border-color:rgba(245,200,90,.35);color:#f7d98a}
+.col.today .blk.sab{background:rgba(130,100,30,.5)}
+.col.today .blk.now b{font-weight:600}
+.col.today .blk.now .ic{stroke-width:2.2}
+.blk .ic{width:var(--is);height:var(--is);flex:none;stroke-width:1.6}
+.blk b{font-weight:400;font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nowline{position:absolute;left:0;right:0;height:2px;background:var(--acc);z-index:2}
+.nowline:before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.legend{display:none;flex-wrap:wrap;justify-content:center;gap:1.2vmin 2.6vmin;margin-top:2vmin;font-size:var(--fs);color:#9a9aa0}
+.legend span{display:flex;align-items:center;gap:.8vmin}
+.legend .ic{width:var(--is);height:var(--is);stroke-width:1.6}
+.phone .legend{display:flex}
+.blk b{display:none}
+</style></head><body><div id="sky"></div><svg id="water" aria-hidden="true"></svg><div id="app"><div class="head" id="head"></div><div class="body" id="body"></div><div class="legend" id="legend"></div></div>
+<script>
+const D={"days": [[[300, 420, "Estudo bíblico"], [420, 480, "Exercício"], [480, 720, "Trabalho"], [720, 780, "Almoço"], [780, 1020, "Trabalho"], [1020, 1110, "Lanche"], [1110, 1260, "Estudo"], [1260, 1320, "Exercício"], [1320, 1410, "Jantar"], [1410, 1440, "Dormir"]], [[300, 420, "Estudo bíblico"], [420, 480, "Exercício"], [480, 720, "Trabalho"], [720, 780, "Almoço"], [780, 1020, "Trabalho"], [1020, 1110, "Lanche"], [1110, 1260, "Estudo"], [1260, 1320, "Exercício"], [1320, 1410, "Jantar"], [1410, 1440, "Dormir"]], [[300, 420, "Estudo bíblico"], [420, 480, "Exercício"], [480, 720, "Trabalho"], [720, 780, "Almoço"], [780, 1020, "Trabalho"], [1020, 1110, "Lanche"], [1110, 1140, "Estudo"], [1140, 1230, "Culto"], [1230, 1260, "Estudo"], [1260, 1320, "Exercício"], [1320, 1410, "Jantar"], [1410, 1440, "Dormir"]], [[300, 420, "Estudo bíblico"], [420, 480, "Exercício"], [480, 720, "Trabalho"], [720, 780, "Almoço"], [780, 1020, "Trabalho"], [1020, 1110, "Lanche"], [1110, 1260, "Estudo"], [1260, 1320, "Exercício"], [1320, 1410, "Jantar"], [1410, 1440, "Dormir"]], [[300, 420, "Estudo bíblico"], [420, 480, "Exercício"], [480, 720, "Trabalho"], [720, 780, "Almoço"], [780, 1020, "Trabalho"], [1020, 1050, "Lanche"], [1050, 1140, "Pôr do sol"], [1140, 1170, "Estudo"], [1170, 1290, "PG"], [1290, 1410, "Estudo bíblico"], [1410, 1440, "Dormir"]], [[300, 450, "Estudo bíblico"], [450, 480, "Café da manhã"], [480, 720, "Culto"], [720, 780, "Almoço"], [780, 1020, "Estudo bíblico / Ação missionária"], [1020, 1260, "Desbravadores"], [1260, 1350, "Estudo"], [1350, 1440, "Dormir"]], [[300, 480, "Estudo bíblico"], [480, 690, "Estudo"], [690, 810, "Almoço"], [810, 1020, "Estudo"], [1020, 1080, "Jantar"], [1080, 1140, "Estudo"], [1140, 1230, "Culto"], [1230, 1350, "Estudo"], [1350, 1440, "Dormir"]]], "icons": {"Estudo bíblico": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-bible\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M19 4v16h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12\" />\n  <path d=\"M19 16h-12a2 2 0 0 0 -2 2\" />\n  <path d=\"M12 7v6\" />\n  <path d=\"M10 9h4\" />\n</svg>", "Exercício": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-run\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" />\n  <path d=\"M4 17l5 1l.75 -1.5\" />\n  <path d=\"M15 21v-4l-4 -3l1 -6\" />\n  <path d=\"M7 12v-3l5 -1l3 3l3 1\" />\n</svg>", "Trabalho": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-briefcase\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -9\" />\n  <path d=\"M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2\" />\n  <path d=\"M12 12l0 .01\" />\n  <path d=\"M3 13a20 20 0 0 0 18 0\" />\n</svg>", "Café da manhã": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-coffee\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1\" />\n  <path d=\"M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2\" />\n  <path d=\"M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2\" />\n  <path d=\"M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5\" />\n  <path d=\"M16.746 16.726a3 3 0 1 0 .252 -5.555\" />\n</svg>", "Almoço": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-tools-kitchen-2\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M19 3v12h-5c-.023 -3.681 .184 -7.406 5 -12m0 12v6h-1v-3m-10 -14v17m-3 -17v3a3 3 0 1 0 6 0v-3\" />\n</svg>", "Jantar": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-tools-kitchen-2\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M19 3v12h-5c-.023 -3.681 .184 -7.406 5 -12m0 12v6h-1v-3m-10 -14v17m-3 -17v3a3 3 0 1 0 6 0v-3\" />\n</svg>", "Lanche": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-apple\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M4 11.319c0 3.102 .444 5.319 2.222 7.978c1.351 1.797 3.156 2.247 5.08 .988c.426 -.268 .97 -.268 1.397 0c1.923 1.26 3.728 .809 5.079 -.988c1.778 -2.66 2.222 -4.876 2.222 -7.977c0 -2.661 -1.99 -5.32 -4.444 -5.32c-1.267 0 -2.41 .693 -3.22 1.44a.5 .5 0 0 1 -.672 0c-.809 -.746 -1.953 -1.44 -3.22 -1.44c-2.454 0 -4.444 2.66 -4.444 5.319\" />\n  <path d=\"M7 12c0 -1.47 .454 -2.34 1.5 -3\" />\n  <path d=\"M12 7c0 -1.2 .867 -4 3 -4\" />\n</svg>", "Estudo": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-notebook\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18\" />\n  <path d=\"M13 8l2 0\" />\n  <path d=\"M13 12l2 0\" />\n</svg>", "Culto": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-building-church\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M3 21l18 0\" />\n  <path d=\"M10 21v-4a2 2 0 0 1 4 0v4\" />\n  <path d=\"M10 5l4 0\" />\n  <path d=\"M12 3l0 5\" />\n  <path d=\"M6 21v-7m-2 2l8 -8l8 8m-2 -2v7\" />\n</svg>", "Pôr do sol": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-sunset\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M3 17h1m16 0h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7m-9.7 5.7a4 4 0 0 1 8 0\" />\n  <path d=\"M3 21l18 0\" />\n  <path d=\"M12 3v6l3 -3m-6 0l3 3\" />\n</svg>", "PG": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-users-group\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M10 13a2 2 0 1 0 4 0a2 2 0 0 0 -4 0\" />\n  <path d=\"M8 21v-1a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v1\" />\n  <path d=\"M15 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0\" />\n  <path d=\"M17 10h2a2 2 0 0 1 2 2v1\" />\n  <path d=\"M5 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0\" />\n  <path d=\"M3 13v-1a2 2 0 0 1 2 -2h2\" />\n</svg>", "Estudo bíblico / Ação missionária": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-world-heart\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M21 12a9 9 0 1 0 -9.679 8.974\" />\n  <path d=\"M3.6 9h16.8\" />\n  <path d=\"M3.6 15h6.9\" />\n  <path d=\"M11.5 3a17 17 0 0 0 0 18\" />\n  <path d=\"M12.5 3a16.983 16.983 0 0 1 2.556 8.136\" />\n  <path d=\"M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.242 2.242 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.242 2.242 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296\" />\n</svg>", "Desbravadores": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-tent\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M11 14l4 6h6l-9 -16l-9 16h6l4 -6\" />\n</svg>", "Dormir": "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  class=\"ic icon-tabler icons-tabler-outline icon-tabler-moon\"\n>\n  <path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" />\n  <path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008\" />\n</svg>"}, "short": {"Estudo bíblico / Ação missionária": "Missão", "Estudo bíblico": "Bíblia", "Café da manhã": "Café", "Pôr do sol": "Pôr do sol"}};
+const NAMES=["SEG","TER","QUA","QUI","SEX","SÁB","DOM"];
+const START=300,END=1440,SPAN=END-START;
+const hash=location.hash.slice(1);
+const isStatic=hash.includes('static');
+const app=document.getElementById('app');
+function layout(){
+  const phone=hash.includes('phone')||(!hash.includes('wide')&&innerHeight>innerWidth);
+  app.classList.toggle('phone',phone);
+  const r=app.style;
+  if(phone){r.setProperty('--tw','7vw');r.setProperty('--g','.8vw');r.setProperty('--fs','2.6vw');r.setProperty('--is','4.6vw');}
+  else{r.setProperty('--tw','4.2vw');r.setProperty('--g','.5vw');r.setProperty('--fs','.95vw');r.setProperty('--is','1.35vw');}
+}
+function render(){
+  layout();
+  const now=new Date(),wd=(now.getDay()+6)%7,mins=now.getHours()*60+now.getMinutes();
+  const head=document.getElementById('head'),body=document.getElementById('body');
+  head.innerHTML='<div></div>'+NAMES.map((n,i)=>`<div class="${!isStatic&&i===wd?'today':''}">${n}</div>`).join('');
+  let ax='<div class="axis">';
+  for(let t=START;t<=END;t+=60)ax+=`<span style="top:${(t-START)/SPAN*100}%">${String(t/60%24).padStart(2,'0')}:00</span>`;
+  ax+='</div>';
+  let cols='';
+  D.days.forEach((segs,d)=>{
+    const today=!isStatic&&d===wd;
+    cols+=`<div class="col ${today?'today':''}">`;
+    segs.forEach(([a,b,v])=>{
+      const now_=today&&mins>=a&&mins<b;
+      const lbl=D.short[v]||v;
+      const sab=(d===4&&a>=1050)||(d===5&&b<=SAB_END);cols+=`<div class="blk ${now_?'now':''} ${sab?'sab':''}" style="top:calc(${(a-START)/SPAN*100}% + 1px);height:calc(${(b-a)/SPAN*100}% - 2px)" title="${v}">${D.icons[v]}<b>${lbl}</b></div>`;
+    });
+    if(today&&mins>=START)cols+=`<div class="nowline" style="top:${(mins-START)/SPAN*100}%"></div>`;
+    cols+='</div>';
+  });
+  body.innerHTML=ax+cols;
+  body.querySelectorAll('.blk').forEach(b=>{if(b.clientHeight<b.querySelector('.ic').clientHeight+4){const l=b.querySelector('b');if(l)l.style.display='none';}});
+  const seen=new Set();let lg='';
+  for(const k in D.icons){const s=D.short[k]||k;const key=D.icons[k]+s;if(seen.has(key))continue;seen.add(key);lg+=`<span>${D.icons[k]}${s}</span>`;}
+  document.getElementById('legend').innerHTML=lg;
+}
+const SAB_END=1080;
+const T=[[300,'#1b1633','#3a2a55','#6b4a7a','#f2a6b8','#f28fad','#5a3a5e','#ff9e7a'],[480,'#123050','#1d4f7a','#2f78a8','#9fd4ff','#5ab0ff','#3d6f96','#ffe9b0'],[720,'#0f4652','#1a6a6a','#2a9a8f','#a8f0e0','#3fd0b5','#3f8f9a','#fff6d0'],[900,'#3a2410','#7a4a1a','#a8692a','#ffd39a','#ffab40','#8a5a24','#ffcf80'],[1050,'#2a1030','#8a2f3a','#c4553a','#ffb38a','#ff6f59','#b0453a','#ffb070'],[1140,'#070a14','#163250','#1f4a73','#6fa8dc','#ff5a4f','#141a2e','#8fa8e0']];
+const GOLD=['#1f160a','#6b5214','#a8841f','#ffe08a','#f5c542','#7a5a1a','#ffe08a'];
+const hx=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),mix=(a,b,k)=>'#'+hx(a).map((v,i)=>Math.round(v+(hx(b)[i]-v)*k).toString(16).padStart(2,'0')).join('');
+function theme(n){
+  const wd=(n.getDay()+6)%7,m=n.getHours()*60+n.getMinutes();
+  if((wd===4&&m>=1050)||(wd===5&&m<SAB_END))return GOLD;
+  if(m<300||m>=1140)return T[5].slice(1);
+  for(let i=0;i<5;i++){const [a,...x]=T[i],[b,...y]=T[i+1];if(m<b){const k=(m-a)/(b-a);return x.map((c,j)=>mix(c,y[j],k));}}
+}
+let TH=T[5].slice(1);
+const W=document.getElementById('water'),SKY=document.getElementById('sky');
+function sky(n){const m=n.getHours()*60+n.getMinutes(),day=m>=300&&m<1140,f=day?(m-300)/840:((m<300?m+1440:m)-1140)/600,x=8+f*84,y=day?62-Math.sin(f*Math.PI)*50:55-Math.sin(f*Math.PI)*35;SKY.style.background=`radial-gradient(circle at ${x}% ${y}%, ${TH[6]}${day?'55':'33'} 0, ${TH[6]}18 18%, transparent 45%), linear-gradient(180deg, ${TH[0]} 0%, ${TH[5]} 100%)`;}
+function wave(w,h,y,amp,len,ph){let d=`M0 ${h} L0 ${y}`;for(let x=0;x<=w;x+=8)d+=` L${x} ${(y+Math.sin(x/len+ph)*amp+Math.sin(x/(len*.37)+ph*1.7)*amp*.35).toFixed(1)}`;return d+` L${w} ${h} Z`;}
+function water(){
+  if(isStatic){W.innerHTML='';return;}
+  const n=new Date();TH=theme(n);app.style.setProperty('--acc',TH[4]);document.documentElement.style.setProperty('--bg',TH[0]);sky(n);const _=0;const m=n.getHours()*60+n.getMinutes()+n.getSeconds()/60;
+  const p=m<START?0:Math.min(1,(m-START)/SPAN);
+  const w=innerWidth,h=innerHeight,R=document.getElementById('body').getBoundingClientRect(),y=p>=1?h+20:R.top+R.height*p;
+  const t=n.getTime()/1000;
+  W.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  const a=h*.012;
+  W.innerHTML=`<path d="${wave(w,h,y,a,w/9,t*.35)}" fill="${TH[1]}" fill-opacity=".55"/>`+
+   `<path d="${wave(w,h,y+a*.6,a*.8,w/6,-t*.27+2)}" fill="${TH[2]}" fill-opacity=".45"/>`+
+   `<path d="${wave(w,h,y,a,w/9,t*.35)}" fill="none" stroke="${TH[3]}" stroke-opacity=".45" stroke-width="1.5"/>`;
+}
+function loop(){water();setTimeout(()=>requestAnimationFrame(loop),66);}
+render();
+if(!isStatic)loop();
+if(!isStatic){setInterval(render,60000);addEventListener('resize',render);}
+</script></body></html>
