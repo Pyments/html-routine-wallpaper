@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# Exibe rotina.html ao vivo como papel de parede, na camada "background" do Wayland
+# (uma janela por monitor). Requer: python-gobject, gtk4, gtk4-layer-shell, webkitgtk-6.0
+# Uso: rotina-live [caminho/do/rotina.html]
+import os, sys
+
+# O gtk4-layer-shell precisa ser carregado antes da libwayland.
+if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = "libgtk4-layer-shell.so"
+    # Em notebooks híbridos (Intel + NVIDIA), a GPU integrada (Mesa) gasta bem menos CPU
+    # para entregar os quadros do WebKit. Para usar outra, defina a variável antes.
+    # Só força o Mesa se houver uma GPU Mesa ativa (sem ela, cairia em renderização por software).
+    import glob
+    drivers = {os.path.basename(os.path.realpath(d + "/device/driver"))
+               for d in glob.glob("/sys/class/drm/renderD*")}
+    mesa = "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+    if os.path.exists(mesa) and "nvidia" in drivers and drivers & {"i915", "xe", "amdgpu"}:
+        os.environ.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", mesa)
+    elif "nvidia" in drivers:
+        # Só NVIDIA: o caminho sem DMA-BUF gasta menos CPU no processo da interface.
+        os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("WebKit", "6.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Gtk4LayerShell as LS, WebKit
+
+HTML = os.path.abspath(sys.argv[1] if len(sys.argv) > 1
+                       else os.path.expanduser("~/.local/share/rotina/rotina.html"))
+URL = "file://" + HTML + "#" + os.environ.get("ROTINA_HASH", "wide-live")
+
+windows = []
+
+
+def make_settings():
+    s = WebKit.Settings()
+    s.set_enable_webgl(False)
+    s.set_enable_webaudio(False)
+    s.set_enable_media(False)
+    s.set_enable_developer_extras(False)
+    s.set_enable_page_cache(False)
+    return s
+
+
+SETTINGS = None
+
+
+def window_for(app, monitor):
+    win = Gtk.ApplicationWindow(application=app)
+    LS.init_for_window(win)
+    LS.set_layer(win, LS.Layer.BACKGROUND)
+    LS.set_namespace(win, "rotina-wallpaper")
+    LS.set_monitor(win, monitor)
+    LS.set_exclusive_zone(win, -1)
+    LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
+    for edge in (LS.Edge.TOP, LS.Edge.BOTTOM, LS.Edge.LEFT, LS.Edge.RIGHT):
+        LS.set_anchor(win, edge, True)
+
+    view = WebKit.WebView(settings=SETTINGS)
+    view.set_background_color(Gdk.RGBA(red=0.05, green=0.05, blue=0.08, alpha=1))
+    view.set_can_target(False)  # não captura mouse
+    view.load_uri(URL)
+    win.set_child(view)
+    win.present()
+    return win
+
+
+def rebuild(app):
+    for w in windows:
+        w.destroy()
+    windows.clear()
+    monitors = Gdk.Display.get_default().get_monitors()
+    for i in range(monitors.get_n_items()):
+        windows.append(window_for(app, monitors.get_item(i)))
+    return False
+
+
+def reload_all():
+    for w in windows:
+        w.get_child().load_uri(URL)
+    return False
+
+
+reload_pending = None
+
+
+def on_file_changed(_mon, _f, _o, event):
+    global reload_pending
+    if event in (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.CREATED):
+        if reload_pending:
+            GLib.source_remove(reload_pending)
+        reload_pending = GLib.timeout_add(300, lambda: (reload_all(), globals().update(reload_pending=None))[0])
+
+
+def on_activate(app):
+    global SETTINGS, file_monitor
+    SETTINGS = make_settings()
+    app.hold()  # continua rodando mesmo sem monitores
+    rebuild(app)
+    Gdk.Display.get_default().get_monitors().connect(
+        "items-changed", lambda *_: GLib.timeout_add(500, rebuild, app))
+    file_monitor = Gio.File.new_for_path(HTML).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+    file_monitor.connect("changed", on_file_changed)
+
+
+app = Gtk.Application(application_id="io.github.pyments.RotinaLive",
+                      flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+app.connect("activate", on_activate)
+sys.exit(app.run([]))
