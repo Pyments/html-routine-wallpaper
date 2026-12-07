@@ -2,3 +2,4 @@ CLAUDE.md
 .claude/
 *.png
 !docs/preview.png
+bin/rotina-live-qt

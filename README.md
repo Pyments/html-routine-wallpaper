@@ -10,68 +10,90 @@ Papel de parede dinâmico que mostra a rotina semanal (seg–dom, 05:00–00:00)
 - Do pôr do sol de sexta até sábado às 18:00, os blocos e o fundo ficam dourados.
 - Os ícones são monocromáticos, do [Tabler Icons](https://tabler.io/icons), e já vêm embutidos no HTML.
 
-## Dois modos
+## Três modos
 
-| | **Ao vivo** (padrão) | **Screenshot** |
-|---|---|---|
-| Como | o próprio HTML roda na camada de fundo do Wayland (WebKitGTK + gtk4-layer-shell) | Chromium headless tira um screenshot a cada minuto e o `awww` aplica |
-| Atraso | nenhum: o bloco atual e a linha da hora viram exatamente em :00 | ~1–2 s após a virada do minuto |
-| CPU | ~0,3% (ondas paradas) · ~4–11% com ondas em movimento | ~0 entre minutos, pico de 1–2 s a cada minuto |
-| RAM | ~300 MB por monitor | ~0 (só a imagem) |
-| Dependências | `python-gobject` `gtk4` `gtk4-layer-shell` `webkitgtk-6.0` | `chromium` `jq` `awww` (ou `swww`) |
+| | **Qt WebEngine** (padrão) | **WebKitGTK** | **Screenshot** |
+|---|---|---|---|
+| Programa | `rotina-live-qt` (C++/QML, compilado) | `rotina-live` (Python) | `rotina-wallpaper` + timer systemd |
+| Motor | Chromium, via Qt WebEngine | WebKit | Chromium headless → imagem → `awww` |
+| Atraso | nenhum | nenhum | ~1–2 s após a virada do minuto |
+| CPU, ondas paradas (`#wide-live`) | ~0–1% | ~0,3% | ~0 entre minutos (pico de 1–2 s/min) |
+| CPU, ondas a 15 passos/s (`-fps15`) | **~8%** | inviável | — |
+| CPU, animação CSS contínua (`-smooth`) | ~22% | 150–390% | — |
+| RAM | ~330–400 MB (2 monitores) | ~580 MB | ~0 |
+| Dependências (Arch) | `qt6-webengine` `layer-shell-qt` + `g++` `make` | `python-gobject` `gtk4` `gtk4-layer-shell` `webkitgtk-6.0` | `chromium` `jq` `awww`/`swww` |
 
-Números medidos num notebook com Intel UHD + RTX 4060 e dois monitores.
+Medido num notebook com RTX 4060 e dois monitores a 165 Hz (2560x1440 e 1920x1080).
 
-### Por que as ondas ficam paradas no modo ao vivo?
+### Como o modo Qt funciona
 
-Qualquer animação contínua (inclusive CSS) faz o WebKit redesenhar e entregar a tela inteira a cada
-quadro do monitor: isso custou 150–400% de CPU nos testes. Por isso, no modo ao vivo, o nível da
-água, as cores e o céu mudam a cada minuto, e as ondas são deslocadas só nesse momento. Para ondas
-em movimento, rode com `ROTINA_HASH=wide-live-fps1 rotina-live` (1 passo por segundo; `fps2` para 2…).
+1. `rotina-live-qt` define `QT_WAYLAND_SHELL_INTEGRATION=layer-shell`: as janelas do processo viram
+   superfícies **layer-shell** em vez de janelas comuns. O Hyprland as desenha na camada `background`,
+   abaixo de tudo, e elas não aparecem na lista de janelas nem recebem foco.
+2. Um QML embutido cria, com um `Instantiator`, uma `Window` por monitor. As propriedades
+   `LayerShell.Window.*` (camada, monitor, âncoras nos 4 lados, sem teclado, `exclusionZone: -1`)
+   precisam ser aplicadas antes de a superfície existir, por isso ficam no QML e não no C++.
+3. Dentro de cada janela há um `WebEngineView` (Chromium) carregando
+   `~/.local/share/rotina/rotina.html#wide-live-fps15`, com mouse desativado, sem WebGL e sem plugins.
+4. O HTML faz o resto: o JavaScript redesenha a grade e a água na virada exata de cada minuto e desloca
+   as camadas das ondas com `transform` 15 vezes por segundo. O Chromium compõe isso na GPU.
+5. Em NVIDIA com `nvidia_drm.modeset=1`, o programa liga o `QTWEBENGINE_FORCE_USE_GBM=1`, para que os
+   quadros do Chromium cheguem ao Qt como texturas na GPU, sem cópia pela CPU (~40% menos CPU na
+   animação). Para desligar: `QTWEBENGINE_FORCE_USE_GBM=0`.
+6. Ele também recarrega a página quando o HTML instalado muda e recria as janelas quando um monitor é
+   conectado ou removido.
 
-Em notebooks híbridos (Intel/AMD + NVIDIA), o `rotina-live` usa a GPU integrada (Mesa), que entrega os
-quadros do WebKit gastando ~2,5× menos CPU. Só com NVIDIA, ele desliga o renderizador DMA-BUF do WebKit,
-que nesse caso é mais leve.
+Para trocar o modo das ondas, defina `ROTINA_HASH` no autostart:
+
+```ini
+exec-once = ROTINA_HASH=wide-live ~/.local/bin/rotina-live-qt          # ondas mudam só a cada minuto (~0%)
+exec-once = ROTINA_HASH=wide-live-smooth ~/.local/bin/rotina-live-qt   # animação contínua (~22%)
+```
+
+### Por que não animar sempre a 60+ fps?
+
+O custo de uma webview no fundo é por quadro: cada quadro precisa ser composto e entregue ao Hyprland.
+Uma animação CSS contínua roda na taxa do monitor (165 Hz aqui, nos dois monitores). No WebKitGTK isso
+custou 150–390% de CPU, e no Chromium/Qt ~22%. Mover as ondas 15 vezes por segundo mantém o movimento
+com cerca de um terço do custo.
 
 ## Instalação
-
-No Arch:
-
-```bash
-sudo pacman -S python-gobject gtk4 gtk4-layer-shell webkitgtk-6.0   # modo ao vivo
-sudo pacman -S chromium jq   # + awww (AUR) ou swww                  # modo screenshot
-```
 
 ```bash
 git clone https://github.com/Pyments/html-routine-wallpaper.git
 cd html-routine-wallpaper
-./install.sh                # modo ao vivo
-./install.sh --screenshot   # ou: modo screenshot
+
+sudo pacman -S --needed qt6-webengine layer-shell-qt gcc make pkgconf
+./install.sh                # Qt WebEngine (padrão)
+
+# alternativas:
+./install.sh --webkit       # WebKitGTK: sudo pacman -S python-gobject gtk4 gtk4-layer-shell webkitgtk-6.0
+./install.sh --screenshot   # imagem por minuto: sudo pacman -S chromium jq  (+ awww do AUR, ou swww)
 ```
+
+> **Omarchy:** se o `pacman` der 404 no `layer-shell-qt` (mirror do Omarchy desatualizado), instale a
+> versão que o seu índice pede direto do arquivo do Arch, por exemplo:
+> `sudo pacman -U https://archive.archlinux.org/packages/l/layer-shell-qt/layer-shell-qt-6.8.0-1-x86_64.pkg.tar.zst`
+> (ou rode `omarchy-update` antes).
 
 | Arquivo | Destino | Modo |
 |---|---|---|
-| `rotina.html` | `~/.local/share/rotina/rotina.html` | ambos |
-| `bin/rotina-live` | `~/.local/bin/rotina-live` | ao vivo |
-| `bin/rotina-wallpaper` | `~/.local/bin/rotina-wallpaper` | screenshot |
-| `systemd/rotina-wallpaper.{service,timer}` | `~/.config/systemd/user/` | screenshot |
+| `rotina.html` | `~/.local/share/rotina/rotina.html` | todos |
+| `src/rotina-live-qt.cpp` → `bin/rotina-live-qt` | `~/.local/bin/rotina-live-qt` | Qt |
+| `bin/rotina-live` | `~/.local/bin/rotina-live` | WebKitGTK |
+| `bin/rotina-wallpaper`, `systemd/*` | `~/.local/bin/`, `~/.config/systemd/user/` | screenshot |
 
 ### Iniciar com o Hyprland
 
-Adicione ao `~/.config/hypr/autostart.conf` (ou ao `hyprland.conf`).
-
-Modo ao vivo:
+Em `~/.config/hypr/autostart.conf` (ou no `hyprland.conf`):
 
 ```ini
-exec-once = ~/.local/bin/rotina-live
+exec-once = ~/.local/bin/rotina-live-qt
 # No Omarchy, mate o swaybg, que desenha o papel de parede padrão:
 exec-once = sleep 2 && pkill -x swaybg
 ```
 
-O `rotina-live` abre uma janela por monitor (e se ajusta se um monitor for conectado ou removido)
-e recarrega sozinho quando o `rotina.html` instalado muda.
-
-Modo screenshot:
+Para o modo WebKitGTK, troque por `~/.local/bin/rotina-live`. Para o modo screenshot:
 
 ```ini
 exec-once = awww-daemon
@@ -98,7 +120,7 @@ Outras constantes:
 Para aplicar uma mudança:
 
 ```bash
-cp rotina.html ~/.local/share/rotina/rotina.html   # modo ao vivo recarrega sozinho
+cp rotina.html ~/.local/share/rotina/rotina.html   # modos ao vivo recarregam sozinhos
 ~/.local/bin/rotina-wallpaper                       # modo screenshot: gera a imagem na hora
 ```
 
@@ -109,15 +131,17 @@ Você também pode abrir o `rotina.html` direto no navegador.
 | Hash | Efeito |
 |---|---|
 | `#wide` | layout 16:9 (o usado pelo modo screenshot) |
-| `#wide-live` | layout 16:9 otimizado para exibição contínua (usado pelo `rotina-live`); `-fps1`, `-fps2`… movem as ondas |
+| `#wide-live` | layout 16:9 otimizado para exibição contínua: sem blur, ondas mudam a cada minuto |
+| `#wide-live-fpsN` | idem, ondas andam N vezes por segundo (padrão do `rotina-live-qt`: `fps15`) |
+| `#wide-live-smooth` | idem, ondas com animação CSS contínua |
 | `#phone` | layout vertical 9:16, com legenda (bom para papel de parede de celular) |
 | `-static` (ex.: `#wide-static`) | sem destaque, sem água e sem cores dinâmicas |
 
 ## Desinstalar
 
 ```bash
-pkill -f '/.local/bin/rotina-live'
+pkill -f '/.local/bin/rotina-live'   # mata rotina-live e rotina-live-qt
 systemctl --user disable --now rotina-wallpaper.timer
-rm -f ~/.local/bin/rotina-live ~/.local/bin/rotina-wallpaper ~/.config/systemd/user/rotina-wallpaper.{service,timer}
+rm -f ~/.local/bin/rotina-live-qt ~/.local/bin/rotina-live ~/.local/bin/rotina-wallpaper ~/.config/systemd/user/rotina-wallpaper.{service,timer}
 rm -rf ~/.local/share/rotina
 ```
