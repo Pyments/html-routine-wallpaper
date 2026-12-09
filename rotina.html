@@ -110,8 +110,9 @@ function water(){
    `<path d="${wave(w,h,y,a,w/9,t*.35)}" fill="none" stroke="${TH[3]}" stroke-opacity=".45" stroke-width="1.5"/>`;
 }
 function loop(){water();setTimeout(()=>requestAnimationFrame(loop),66);}
-// Modo live: ondas periódicas (repetem a cada largura de tela) deslocadas só por transform,
-// poucas vezes por segundo (animação CSS faria o WebKit redesenhar a cada quadro do monitor).
+// Modo live: ondas periódicas (repetem a cada largura de tela) deslocadas por transform.
+// -fpsN: animação CSS em degraus (N passos/s), que roda no compositor sem JS nem recálculo de estilo
+// (mover por JS gerava ~110 MB/min de lixo no Chromium). -smooth: animação CSS contínua.
 // Nível, cores e céu só mudam no tick do minuto. Padrão: ondas paradas, deslocadas a cada minuto (~0% CPU);
 // para movimento em passos use #wide-live-fps1; para animação CSS contínua, #wide-live-smooth
 // (no WebKitGTK custa 150%+ de CPU; no Chromium/Qt WebEngine a animação roda no compositor).
@@ -125,6 +126,8 @@ function waterLive(){
     const NS='http://www.w3.org/2000/svg';WL=document.createElement('div');WL.id='waterL';
     for(const c of['w1','w2','w3']){const s=document.createElementNS(NS,'svg');s.setAttribute('class',c);s.setAttribute('preserveAspectRatio','none');s.appendChild(document.createElementNS(NS,'path'));WL.appendChild(s);}
     document.body.insertBefore(WL,app);
+    if(!isSmooth&&LIVE_FPS>0){const st=(d,sec)=>`${d} ${sec}s steps(${Math.round(sec*LIVE_FPS)}) infinite`;
+      WL.children[0].style.animation=WL.children[2].style.animation=st('dl',26);WL.children[1].style.animation=st('dr',22);}
   }
   const [s1,s2,s3]=WL.children,p1=waveP(w,h,y,a,2,5,0),p2=waveP(w,h,y+a*.6,a*.8,3,7,2);
   for(const s of WL.children)s.setAttribute('viewBox',`0 0 ${2*w} ${h}`);
@@ -134,13 +137,16 @@ function waterLive(){
   set(s3,{d:p1,fill:'none',stroke:TH[3],'stroke-opacity':.45,'stroke-width':1.5});
 }
 const LIVE_FPS=+((hash.match(/fps([\d.]+)/)||[])[1]??0);
+// Sem passos/s: as ondas só se deslocam na virada do minuto (por JS, uma vez).
 function drift(){
-  if(!WL||isSmooth)return;const t=Date.now()/1000,w=innerWidth,[s1,s2,s3]=WL.children;
+  if(!WL||isSmooth||LIVE_FPS>0)return;const t=Date.now()/1000,w=innerWidth,[s1,s2,s3]=WL.children;
   const a=`translateX(${-(t/26%1*w).toFixed(1)}px)`,b=`translateX(${(t/22%1*w-w).toFixed(1)}px)`;
   s1.style.transform=s3.style.transform=a;s2.style.transform=b;
 }
-function tick(){render();waterLive();drift();setTimeout(tick,60000-Date.now()%60000+20);}
-if(isLive){tick();if(LIVE_FPS>0)setInterval(drift,1000/LIVE_FPS);addEventListener('resize',()=>{render();waterLive();drift();});}
+// Num papel de parede o Chromium quase nunca roda o coletor de lixo sozinho (sem quadros/ociosidade),
+// e qualquer atividade acumula memória sem limite. O rotina-live-qt expõe gc() (--expose-gc): coleta a cada minuto.
+function tick(){render();waterLive();drift();if(typeof gc==='function')gc();setTimeout(tick,60000-Date.now()%60000+20);}
+if(isLive){tick();addEventListener('resize',()=>{render();waterLive();drift();});}
 else{
   render();
   if(!isStatic)loop();

@@ -72,6 +72,14 @@ int main(int argc, char **argv)
             qputenv("QTWEBENGINE_FORCE_USE_GBM", "1");
     }
 
+    // Num papel de parede o Chromium quase não roda o coletor de lixo por conta própria (o GC é
+    // agendado no tempo ocioso entre quadros), e a memória crescia sem limite (~17 GB em 5 h).
+    // Expõe gc() para a página coletar a cada minuto. Mantém flags que o usuário já tenha definido.
+    QByteArray flags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+    if (!flags.contains("--js-flags"))
+        flags += " --js-flags=--expose-gc";
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags.trimmed());
+
     QtWebEngineQuick::initialize();
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("rotina-live-qt"));

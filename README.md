@@ -35,13 +35,18 @@ Medido num notebook com RTX 4060 e dois monitores a 165 Hz (2560x1440 e 1920x108
    precisam ser aplicadas antes de a superfície existir, por isso ficam no QML e não no C++.
 3. Dentro de cada janela há um `WebEngineView` (Chromium) carregando
    `~/.local/share/rotina/rotina.html#wide-live-fps15`, com mouse desativado, sem WebGL e sem plugins.
-4. O HTML faz o resto: o JavaScript redesenha a grade e a água na virada exata de cada minuto e desloca
-   as camadas das ondas com `transform` 15 vezes por segundo. O Chromium compõe isso na GPU.
+4. O HTML faz o resto: o JavaScript redesenha a grade e a água na virada exata de cada minuto; as ondas
+   andam por uma animação CSS em degraus (15 passos/s), que roda no compositor do Chromium, sem JS.
 5. Em NVIDIA com `nvidia_drm.modeset=1`, o programa liga o `QTWEBENGINE_FORCE_USE_GBM=1`, para que os
    quadros do Chromium cheguem ao Qt como texturas na GPU, sem cópia pela CPU (~40% menos CPU na
    animação). Para desligar: `QTWEBENGINE_FORCE_USE_GBM=0`.
 6. Ele também recarrega a página quando o HTML instalado muda e recria as janelas quando um monitor é
    conectado ou removido.
+7. **Coleta de lixo forçada:** numa webview de papel de parede (quase sempre coberta por janelas), o
+   Chromium praticamente não roda o coletor de lixo sozinho, e qualquer atividade da página acumula
+   memória sem limite: a primeira versão chegou a ~17 GB em 5 horas. O programa inicia o Chromium com
+   `--js-flags=--expose-gc`, e a página chama `gc()` a cada minuto. Com isso a memória fica estável
+   (~240 MB nos renderizadores, 2 monitores).
 
 Para trocar o modo das ondas, defina `ROTINA_HASH` no autostart:
 
@@ -49,6 +54,13 @@ Para trocar o modo das ondas, defina `ROTINA_HASH` no autostart:
 exec-once = ROTINA_HASH=wide-live ~/.local/bin/rotina-live-qt          # ondas mudam só a cada minuto (~0%)
 exec-once = ROTINA_HASH=wide-live-smooth ~/.local/bin/rotina-live-qt   # animação contínua (~22%)
 ```
+
+### Ao fazer outros wallpapers HTML com esse programa
+
+- Chame `if (typeof gc === 'function') gc();` periodicamente (ex.: a cada minuto), senão a memória cresce.
+- Para movimento, prefira animações CSS (`transform`/`opacity`, ou `steps(N)` para limitar a taxa) a
+  mudar estilos por JS várias vezes por segundo: o JS a 15/s gerava ~110 MB/min de lixo.
+- Evite `backdrop-filter`/`filter: blur` sobre áreas que se mexem.
 
 ### Por que não animar sempre a 60+ fps?
 
